@@ -1,0 +1,72 @@
+name: Build and deploy Doom Web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: emscripten/emsdk:3.1.64
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            autoconf automake libtool pkg-config python3 make
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Configure and compile WebAssembly
+        shell: bash
+        run: |
+          set -euxo pipefail
+          emconfigure autoreconf -fiv
+          ac_cv_exeext=".html" emconfigure ./configure --host=none-none-none \
+            --disable-doc --disable-fonts --disable-icons --disable-bash-completion \
+            --without-libsamplerate --without-libpng
+          emmake make -j2
+
+      - name: Assemble GitHub Pages site
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test -s src/websockets-doom.js
+          test -s src/websockets-doom.wasm
+          mkdir -p dist
+          cp src/websockets-doom.js src/websockets-doom.wasm dist/
+          cp src/index.html dist/index.html
+          touch dist/.nojekyll
+          ls -lh dist
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
