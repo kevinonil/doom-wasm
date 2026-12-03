@@ -1,74 +1,44 @@
-# Wasm Doom
+# DOOM Web Edition
 
-This is a [Chocolate Doom][1] WebAssembly port with WebSockets [support][4].
+This fork builds the existing Chocolate Doom WebAssembly port and publishes it as a browser-based site using GitHub Actions and GitHub Pages.
 
-## Requirements
+## Play online
 
-You need to install Emscripten and a few other tools first:
+After the **Build and deploy Doom Web** workflow completes successfully, open:
 
-```
-brew install emscripten
-brew install automake
-brew install sdl2 sdl2_mixer sdl2_net
-```
+**https://kevinonil.github.io/doom-wasm/**
 
-## Compiling
+On the page, choose a legally obtained shareware `DOOM1.WAD` file and press **Start game**. The WAD is read locally by your browser; the workflow does not download, commit, or redistribute game data.
 
-There are two scripts to facilitate compiling Wasm Doom:
+## Controls
 
-```
-./scripts/clean.sh
-./scripts/build.sh
-```
+- Arrow keys: move and turn
+- Ctrl: fire
+- Space: use / open
+- Shift: run
+- Esc: menu
+- Touchscreen: use the on-screen controls
+- Fullscreen: use the Fullscreen button
 
-## Running
+## Build and deployment
 
-Copy the shareware version of [doom1.wad][3] to [./src][9] (make sure it has the name doom1.wad)
+Every push to `main`, and every manual run from **Actions → Build and deploy Doom Web → Run workflow**, does the following:
 
-Then:
+1. Uses the Emscripten SDK in a pinned container.
+2. Installs the Autotools build dependencies.
+3. Configures and compiles the existing C source into JavaScript and WebAssembly.
+4. Packages the browser page and generated runtime files.
+5. Deploys the static site to GitHub Pages.
 
-```
-cd src
-python -m SimpleHTTPServer
-```
+No local compiler or game installation is required to build or play; GitHub Actions performs the compilation.
 
-Then open your browser and point it to http://0.0.0.0:8000/
+## Important notes
 
-Doom should start (local mode, no network). Check [doom-workers][8] if you want to run multiplayer locally.
-
-Inspect [src/index.html][6] for startup details.
-
-Check our live multiplayer [demo][5] and [blog post][7].
-
-## stdout procotol
-
-To show important messages coming from the game while it's running we send the following formatted stdout messages, which can be parsed in the web page running the wasm:
-
-```
-doom: 1, failed to connect to websockets server
-doom: 2, connected to %s
-doom: 3, we're out of client addresses
-doom: 4, ws error(eventType=%d, userData=%d)
-doom: 5, ws close(eventType=%d, wasClean=%d, code=%d, reason=%s, userData=%d)
-doom: 6, failed to send ws packet, reconnecting
-doom: 7, failed to connect to %s
-doom: 8, uid is %d
-doom: 9, disconnected from server
-doom: 10, game started
-doom: 11, entering fullscreen
-doom: 12, client '%s' timed out and disconnected
-```
+- The original port's WebSockets multiplayer integration is not a standalone server. GitHub Pages hosts static files only and cannot host the WebSocket game server. This deployment is intended for local single-player play in the browser.
+- The repository does not include `DOOM1.WAD`. You must provide your own legally obtained WAD file in the browser. It is not uploaded to the repository or to this website.
+- If Pages deployment is blocked, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+- The first build can take several minutes. Check the workflow logs if it fails.
 
 ## License
 
-Chocolate Doom and this port are distributed under the GNU GPL. See the COPYING file for more information.
-
-[1]: https://github.com/chocolate-doom/chocolate-doom
-[2]: https://emscripten.org/
-[3]: https://doomwiki.org/wiki/DOOM1.WAD
-[4]: src/net_websockets.c
-[5]: https://silentspacemarine.com
-[6]: src/index.html
-[7]: https://blog.cloudflare.com/doom-multiplayer-workers
-[8]: https://github.com/cloudflare/doom-workers
-[9]: src
+The source port remains distributed under the GNU GPL v2. See [COPYING](COPYING) and the original project for license details.
