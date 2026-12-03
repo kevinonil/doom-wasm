@@ -1,106 +1,165 @@
-<!DOCTYPE html>
-<html lang="en-us">
-    <head>
-        <title>Websockets Doom</title>
-        <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
-        <style>
-            @font-face {
-                font-family: "VT323";
-                font-style: normal;
-                font-weight: 400;
-                src: url(https://fonts.gstatic.com/s/vt323/v12/pxiKyp0ihIEF2isfFJXUdVNF.woff2) format("woff2");
-                unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-            }
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <title>DOOM — Web Edition</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background:#101116; color:#f3f4f6; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:clamp(12px,3vw,28px); display:flex; justify-content:center; background:radial-gradient(ellipse at top,#25232a,#101116 65%); }
+    main { width:min(100%,1000px); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+    h1 { margin:0; font-size:clamp(24px,5vw,38px); letter-spacing:.08em; }
+    .tag { color:#b5bac5; font-size:13px; }
+    .panel { border:1px solid #343741; border-radius:16px; background:#191b22; padding:clamp(12px,2.5vw,22px); box-shadow:0 18px 55px #0007; }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
+    button,.file-label { border:0; border-radius:10px; padding:11px 16px; font:600 14px inherit; cursor:pointer; background:#d94b37; color:white; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    button.secondary,.file-label { background:#303440; color:#f3f4f6; }
+    input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+    #status { color:#c1c6d0; font-size:13px; flex:1 1 220px; }
+    .screen { position:relative; width:100%; overflow:hidden; border-radius:10px; background:#000; border:1px solid #454955; }
+    canvas { display:block; width:100%; height:auto; aspect-ratio:4/3; background:#000; outline:none; }
+    .hint { margin:14px 2px 0; color:#b9bfca; line-height:1.55; font-size:13px; }
+    .hint strong { color:#f3f4f6; }
+    .touch { display:none; margin-top:14px; grid-template-columns:1fr 1fr; gap:12px; user-select:none; }
+    .pad { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:7px; }
+    .pad button,.actions button { min-height:54px; padding:8px; background:#343946; touch-action:none; }
+    .pad .empty { visibility:hidden; }
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    @media (pointer:coarse) { .touch { display:grid; } }
+    @media(max-width:560px) { body { padding:10px; } header { align-items:flex-start; flex-direction:column; } .toolbar button,.file-label { flex:1; text-align:center; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>DOOM</h1><div class="tag">Classic WebAssembly edition</div></div>
+    <div class="tag">Runs in your browser · No installation</div>
+  </header>
+  <section class="panel">
+    <div class="toolbar">
+      <label class="file-label" for="wad">Choose DOOM1.WAD</label>
+      <input id="wad" type="file" accept=".wad,application/octet-stream">
+      <button id="start" disabled>Start game</button>
+      <button id="fullscreen" class="secondary">Fullscreen</button>
+      <span id="status" role="status" aria-live="polite">Loading game engine…</span>
+    </div>
+    <div class="screen">
+      <canvas id="canvas" width="800" height="600" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    </div>
+    <div class="touch" aria-label="Touch controls">
+      <div class="pad">
+        <span class="empty"></span><button data-key="ArrowUp">▲</button><span class="empty"></span>
+        <button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
+      </div>
+      <div class="actions">
+        <button data-key="Control">FIRE</button>
+        <button data-key=" ">USE</button>
+        <button data-key="Shift">RUN</button>
+        <button data-key="Escape">MENU</button>
+      </div>
+    </div>
+    <p class="hint"><strong>Before playing:</strong> select a legally obtained shareware <code>DOOM1.WAD</code> file, then press Start game. The WAD is loaded locally in your browser and is not uploaded to this website.<br>
+    <strong>Keyboard:</strong> arrows to move/turn, Ctrl to fire, Space to use, Shift to run, Esc for menu. On touchscreens, use the on-screen controls.</p>
+  </section>
+</main>
+<script>
+  const statusEl = document.getElementById("status");
+  const wadInput = document.getElementById("wad");
+  const startButton = document.getElementById("start");
+  const canvas = document.getElementById("canvas");
+  let runtimeReady = false;
+  let gameStarted = false;
 
-            * {
-                box-sizing: border-box;
-            }
+  var Module = {
+    noInitialRun: true,
+    canvas,
+    print: (text) => console.log(text),
+    printErr: (text) => { console.error(text); statusEl.textContent = "Engine message: " + text; },
+    setStatus: (text) => { if (text) statusEl.textContent = text; },
+    onRuntimeInitialized: () => {
+      runtimeReady = true;
+      statusEl.textContent = "Engine ready. Choose DOOM1.WAD to begin.";
+      updateStart();
+    },
+    onAbort: (reason) => {
+      statusEl.textContent = "Could not start the engine: " + reason;
+    },
+    locateFile: (path) => path
+  };
 
-            html {
-                font-family: "VT323", monospace;
-                font-size: 12px;
-            }
+  function updateStart() {
+    startButton.disabled = !runtimeReady || !wadInput.files.length || gameStarted;
+  }
 
-            body {
-                background-color: #111;
-                margin: 0;
-                padding: 2ch;
-                /* vietnamese */
-            }
+  wadInput.addEventListener("change", () => {
+    const file = wadInput.files[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".wad")) {
+      statusEl.textContent = "Please choose a .wad file.";
+      wadInput.value = "";
+      updateStart();
+      return;
+    }
+    statusEl.textContent = file.name + " selected. Ready when the engine finishes loading.";
+    updateStart();
+  });
 
-            #container {
-                max-width: 930px;
-                margin: auto;
-            }
+  startButton.addEventListener("click", async () => {
+    const file = wadInput.files[0];
+    if (!file || !runtimeReady || gameStarted) return;
+    startButton.disabled = true;
+    statusEl.textContent = "Loading game data…";
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      Module.FS.writeFile("/doom1.wad", bytes);
+      gameStarted = true;
+      statusEl.textContent = "Starting DOOM… Click the game screen to focus controls.";
+      canvas.focus();
+      callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic"]);
+    } catch (error) {
+      console.error(error);
+      gameStarted = false;
+      statusEl.textContent = "Failed to load WAD: " + error.message;
+      updateStart();
+    }
+  });
 
-            .frame {
-                padding-right: 0;
-                margin-left: auto;
-                margin-right: auto;
-                display: block;
-            }
+  document.getElementById("fullscreen").addEventListener("click", async () => {
+    const target = document.querySelector(".screen");
+    try {
+      if (!document.fullscreenElement) await target.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (error) { statusEl.textContent = "Fullscreen is not available in this browser."; }
+  });
 
-            /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
-            canvas.frame {
-                background-color: black;
-                width: 800px;
-                height: 600px;
-            }
-        </style>
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-    </head>
-    <body>
-        <div id="container" class="noselect">
-            <canvas class="frame" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
-        </div>
-        <script>
-            var commonArgs = ["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic", "-config", "default.cfg", "-servername", "doomflare"];
+  function sendKey(type, key) {
+    const codeMap = { ArrowUp:38, ArrowDown:40, ArrowLeft:37, ArrowRight:39, Control:17, " ":32, Shift:16, Escape:27 };
+    const event = new KeyboardEvent(type, { key, code: key === " " ? "Space" : key, bubbles:true, cancelable:true });
+    try { Object.defineProperty(event, "keyCode", { get: () => codeMap[key] || 0 }); } catch (_) {}
+    try { Object.defineProperty(event, "which", { get: () => codeMap[key] || 0 }); } catch (_) {}
+    document.dispatchEvent(event);
+    window.dispatchEvent(new KeyboardEvent(type, { key, code: key === " " ? "Space" : key, bubbles:true, cancelable:true }));
+  }
 
-            var Module = {
-                onRuntimeInitialized: () => {
-                    callMain(commonArgs);
-                },
-                noInitialRun: true,
-                preRun: () => {
-                    Module.FS.createPreloadedFile("", "doom1.wad", "doom1.wad", true, true);
-                    Module.FS.createPreloadedFile("", "default.cfg", "default.cfg", true, true);
-                },
-                printErr: function (text) {
-                    if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(" ");
-                    console.error(text);
-                },
-                canvas: (function () {
-                    var canvas = document.getElementById("canvas");
-                    canvas.addEventListener(
-                        "webglcontextlost",
-                        function (e) {
-                            alert("WebGL context lost. You will need to reload the page.");
-                            e.preventDefault();
-                        },
-                        false
-                    );
-                    return canvas;
-                })(),
-                print: function (text) {
-                    console.log(text);
-                },
-                setStatus: function (text) {
-                    console.log(text);
-                },
-                totalDependencies: 0,
-                monitorRunDependencies: function (left) {
-                    this.totalDependencies = Math.max(this.totalDependencies, left);
-                    Module.setStatus(left ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")" : "All downloads complete.");
-                },
-            };
+  document.querySelectorAll("[data-key]").forEach((button) => {
+    const key = button.dataset.key;
+    const down = (event) => { event.preventDefault(); sendKey("keydown", key); };
+    const up = (event) => { event.preventDefault(); sendKey("keyup", key); };
+    button.addEventListener("pointerdown", down);
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", up);
+    button.addEventListener("lostpointercapture", up);
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+  });
 
-            window.onerror = function (event) {
-                Module.setStatus("Exception thrown, see JavaScript console");
-                Module.setStatus = function (text) {
-                    if (text) Module.printErr("[post-exception status] " + text);
-                };
-            };
-        </script>
-        <script type="text/javascript" src="websockets-doom.js"></script>
-    </body>
+  document.addEventListener("keydown", (event) => {
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(event.key)) event.preventDefault();
+  });
+</script>
+<script src="websockets-doom.js"></script>
+</body>
 </html>
